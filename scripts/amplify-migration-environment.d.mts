@@ -48,6 +48,7 @@ export interface DeploymentProfile {
   readonly backup?: Readonly<{
     keepGen1BackupActive?: boolean;
     selectionS3FullAccess?: boolean;
+    enableImportedTablePitr?: boolean;
   }>;
   readonly migratedResources?: MigratedGen1Resources;
   readonly frontendResources?: FrontendResources;

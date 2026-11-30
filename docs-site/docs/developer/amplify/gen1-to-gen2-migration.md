@@ -58,6 +58,7 @@ npx @aws-amplify/cli gen2-migration lock
 `<branch>` のプロファイルを `pre-refactor` で設定し、Hosting から Gen 2 をデプロイします。
 
 - `migratedResources.modelNameToTableNameMapping` に全モデルの既存テーブル名を設定すると、Gen 2 は既存テーブルを共有します。
+- 既存テーブルの PITR を維持する場合は、並行デプロイと移管後の両方のプロファイルに `backup.enableImportedTablePitr: true` を設定し、デプロイ後に全テーブルで `ENABLED` を確認します。手動で有効化するだけでは、Gen 2 のデプロイで無効に戻ることがあります。
 - この段階の書き込みは、既存の業務データへそのまま反映されます。
 - Cognito と S3 は空のリソースが新規に作られます。この段階のログイン成功は、既存ユーザーの継続利用を保証しません。
 - 画面は `frontendSource: "gen1"` のため、引き続き Gen 1 の設定を使います。
@@ -124,6 +125,7 @@ refactor を戻さずにロックだけ解除して Gen 1 を更新しないで�
 | `storage.uploadsPath` | `uploads/*` への認証ユーザーの書き込みを許可する |
 | `backup.keepGen1BackupActive` | Gen 1 の Backup プランを動かしたまま、Gen 2 側は別名で作成し対象選択を作らない |
 | `backup.selectionS3FullAccess` | Backup の対象選択ロールに `AmazonS3FullAccess` を付与する |
+| `backup.enableImportedTablePitr` | `true` の場合、Gen 1 から共有する DynamoDB テーブルの任意時点復元（PITR）を Gen 2 のデプロイ設定で有効にする。既存テーブルの対応表が必須。省略または `false` の場合、Amplify の既定動作を変えない |
 | `migratedResources` | Gen 1 から引き継ぐリソース。`post-refactor` では必須 |
 | `frontendResources` | フロント切り替え時に outputs を検査する値。`post-refactor` でのみ指定できる |
 
@@ -160,6 +162,7 @@ refactor を戻さずにロックだけ解除して Gen 1 を更新しないで�
       "region": "ap-northeast-1"
     },
     "storage": { "versioning": true, "uploadsPath": true },
+    "backup": { "enableImportedTablePitr": true },
     "migratedResources": {
       "modelNameToTableNameMapping": {
         "Staff": "Staff-<gen1-api-id>-<gen1-env>"

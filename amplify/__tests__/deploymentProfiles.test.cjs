@@ -3,7 +3,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
 const { buildSync } = require('esbuild');
-const { App, Stack, aws_cognito: cognito } = require('aws-cdk-lib');
+const { App, CfnResource, Stack, aws_cognito: cognito } = require('aws-cdk-lib');
 const { Template } = require('aws-cdk-lib/assertions');
 
 const nativeBranch = 'fixture-native';
@@ -172,6 +172,9 @@ for (const [label, profile, message] of [
   ['HTTP のアプリ URL', { appUrl: 'http://kintai.example.com/' }, /HTTPS URL/],
   ['不正な関数名サフィックス', { functionNameSuffix: 'bad suffix' }, /functionNameSuffix/],
   ['真偽値でないバージョニング', { storage: { versioning: 'yes' } }, /must be a boolean/],
+  ['真偽値でない PITR 設定', { backup: { enableImportedTablePitr: 'true' } }, /must be a boolean/],
+  ['既存表の対応なしで PITR を有効化する設定', { backup: { enableImportedTablePitr: true } },
+    /enableImportedTablePitr requires migratedResources/],
   ['不足したメール設定', { email: { from: 'no-reply@example.com' } }, /must be a non-empty string/],
   ['空のテーブル対応表', createMigratedProfile({
     migratedResources: { ...createMigratedProfile().migratedResources, modelNameToTableNameMapping: {} },
@@ -191,6 +194,41 @@ for (const [label, value, message] of [
   test(`プロファイル環境変数が${label}の場合、読み込みを拒否すること`, async () => {
     const { getDeploymentProfiles } = await import('../../scripts/amplify-migration-environment.mjs');
     assert.throws(() => getDeploymentProfiles({ AMPLIFY_DEPLOYMENT_PROFILES: value }), message);
+  });
+}
+
+for (const [label, phase, enableImportedTablePitr, expected] of [
+  ['移管前に有効', 'pre-refactor', true, true],
+  ['移管後に有効', 'post-refactor', true, true],
+  ['未指定', 'post-refactor', undefined, false],
+  ['false', 'post-refactor', false, false],
+]) {
+  test(`既存表の PITR 設定が ${label} の場合、明示的に有効化したときだけ取り込み済みテーブルの定義に反映すること`, () => {
+    const profile = createMigratedProfile({
+      resourcePhase: phase,
+      ...(phase === 'pre-refactor' ? { frontendSource: 'gen1', frontendResources: undefined } : {}),
+      backup: { enableImportedTablePitr },
+    });
+    const environment = createEnvironment({ [migratedBranch]: profile });
+    const { applyEscapeHatches } = loadResource('data/resource.ts', migratedBranch, environment);
+    const stack = new Stack(new App(), 'Data');
+    const properties = {
+      pointInTimeRecoverySpecification: { 'Fn::If': ['UseDefault', { PointInTimeRecoveryEnabled: true }, { Ref: 'AWS::NoValue' }] },
+    };
+    new CfnResource(stack, 'Imported', { type: 'Custom::ImportedAmplifyDynamoDBTable', properties });
+    new CfnResource(stack, 'New', { type: 'Custom::AmplifyDynamoDBTable', properties });
+    applyEscapeHatches({
+      data: { stack, resources: { cfnResources: { cfnGraphqlApi: {} } } },
+      auth: { stack, resources: { userPool: { userPoolId: 'fixture-pool' } } },
+    });
+    const template = Template.fromStack(stack);
+    const [imported] = Object.values(template.findResources('Custom::ImportedAmplifyDynamoDBTable'));
+    const [native] = Object.values(template.findResources('Custom::AmplifyDynamoDBTable'));
+    assert.deepEqual(imported.Properties.pointInTimeRecoverySpecification,
+      expected ? { pointInTimeRecoveryEnabled: true } : properties.pointInTimeRecoverySpecification);
+    assert.deepEqual(native.Properties, properties);
+    assert.equal(imported.DeletionPolicy, 'Retain');
+    assert.equal(imported.UpdateReplacePolicy, 'Retain');
   });
 }
 

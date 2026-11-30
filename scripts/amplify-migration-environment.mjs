@@ -96,7 +96,11 @@ export function validateDeploymentProfile(branchName, profile) {
       ["versioning", "uploadsPath"], `${label}.storage`);
   }
   if (profile.backup !== undefined) {
-    assertBooleans(profile.backup, ["keepGen1BackupActive", "selectionS3FullAccess"], `${label}.backup`);
+    assertBooleans(profile.backup,
+      ["keepGen1BackupActive", "selectionS3FullAccess", "enableImportedTablePitr"], `${label}.backup`);
+    if (profile.backup.enableImportedTablePitr && !profile.migratedResources) {
+      throw new Error(`${label}.backup.enableImportedTablePitr requires migratedResources`);
+    }
   }
   if (profile.migratedResources !== undefined) {
     const resources = profile.migratedResources;
