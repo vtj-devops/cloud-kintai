@@ -1,6 +1,6 @@
 import { defineData } from '@aws-amplify/backend';
 import { CfnResource } from 'aws-cdk-lib';
-import { isProductionDeployment } from '../../scripts/amplify-migration-environment.mjs';
+import { getDeploymentProfile, isProductionDeployment } from '../../scripts/amplify-migration-environment.mjs';
 import type { Backend } from '../backend';
 import { getFunctionName } from '../function/functionNames';
 import { getMigratedGen1TableMappings } from '../migrationResources';
@@ -752,6 +752,7 @@ export const data = defineData({
 });
 
 export function applyEscapeHatches(backend: Backend) {
+  const enableImportedTablePitr = getDeploymentProfile(branchName).backup?.enableImportedTablePitr;
   const cfnGraphqlApi = backend.data.resources.cfnResources.cfnGraphqlApi;
   cfnGraphqlApi.additionalAuthenticationProviders = isProduction ? [] : [
     {
@@ -767,6 +768,12 @@ export function applyEscapeHatches(backend: Backend) {
         resource.cfnResourceType === 'Custom::ImportedAmplifyDynamoDBTable') {
       resource.addOverride('DeletionPolicy', 'Retain');
       resource.addOverride('UpdateReplacePolicy', 'Retain');
+      if (enableImportedTablePitr) {
+        // The table manager disables live PITR when the custom resource omits it.
+        resource.addPropertyOverride('pointInTimeRecoverySpecification', {
+          pointInTimeRecoveryEnabled: true,
+        });
+      }
     }
   }
 }
