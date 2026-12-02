@@ -763,17 +763,24 @@ export function applyEscapeHatches(backend: Backend) {
       },
     },
   ];
-  for (const resource of backend.data.stack.node.findAll()) {
-    if (CfnResource.isCfnResource(resource) &&
-        resource.cfnResourceType === 'Custom::ImportedAmplifyDynamoDBTable') {
-      resource.addOverride('DeletionPolicy', 'Retain');
-      resource.addOverride('UpdateReplacePolicy', 'Retain');
-      if (enableImportedTablePitr) {
-        // The table manager disables live PITR when the custom resource omits it.
-        resource.addPropertyOverride('pointInTimeRecoverySpecification', {
-          pointInTimeRecoveryEnabled: true,
-        });
-      }
+  const importedTableResources = backend.data.stack.node.findAll()
+    .filter((resource): resource is CfnResource =>
+      CfnResource.isCfnResource(resource) &&
+      resource.cfnResourceType === 'Custom::ImportedAmplifyDynamoDBTable')
+    .sort((left, right) => left.node.path.localeCompare(right.node.path));
+
+  for (const [index, resource] of importedTableResources.entries()) {
+    resource.addOverride('DeletionPolicy', 'Retain');
+    resource.addOverride('UpdateReplacePolicy', 'Retain');
+    if (index > 0) {
+      // DynamoDB limits TagResource calls to five per second per account.
+      resource.addResourceDependency(importedTableResources[index - 1]);
+    }
+    if (enableImportedTablePitr) {
+      // The table manager disables live PITR when the custom resource omits it.
+      resource.addPropertyOverride('pointInTimeRecoverySpecification', {
+        pointInTimeRecoveryEnabled: true,
+      });
     }
   }
 }
