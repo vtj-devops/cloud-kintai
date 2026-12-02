@@ -59,6 +59,7 @@ npx @aws-amplify/cli gen2-migration lock
 
 - `migratedResources.modelNameToTableNameMapping` に全モデルの既存テーブル名を設定すると、Gen 2 は既存テーブルを共有します。
 - 既存テーブルの PITR を維持する場合は、並行デプロイと移管後の両方のプロファイルに `backup.enableImportedTablePitr: true` を設定し、デプロイ後に全テーブルで `ENABLED` を確認します。手動で有効化するだけでは、Gen 2 のデプロイで無効に戻ることがあります。
+- 取り込み済みテーブルの CloudFormation 更新は順番に実行し、DynamoDB の `TagResource` 呼び出しが集中するのを抑えます。この依存関係は当該スタック内だけの直列化であり、アカウント全体のレート制限を保証しないため、他のデプロイやタグ操作がある場合は失敗しない保証にはなりません。デプロイ後は stack events と全テーブルの PITR 状態を確認してください。
 - この段階の書き込みは、既存の業務データへそのまま反映されます。
 - Cognito と S3 は空のリソースが新規に作られます。この段階のログイン成功は、既存ユーザーの継続利用を保証しません。
 - 画面は `frontendSource: "gen1"` のため、引き続き Gen 1 の設定を使います。

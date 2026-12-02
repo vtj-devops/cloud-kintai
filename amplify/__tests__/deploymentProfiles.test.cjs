@@ -232,6 +232,31 @@ for (const [label, phase, enableImportedTablePitr, expected] of [
   });
 }
 
+test('取り込み済みテーブルの更新を決定的な順序で直列化すること', () => {
+  const environment = createEnvironment({
+    [migratedBranch]: createMigratedProfile({ backup: { enableImportedTablePitr: true } }),
+  });
+  const { applyEscapeHatches } = loadResource('data/resource.ts', migratedBranch, environment);
+  const stack = new Stack(new App(), 'Data');
+  const importedResources = ['ImportedC', 'ImportedA', 'ImportedB'].map((id) =>
+    new CfnResource(stack, id, { type: 'Custom::ImportedAmplifyDynamoDBTable' }));
+  const newTable = new CfnResource(stack, 'New', { type: 'Custom::AmplifyDynamoDBTable' });
+
+  applyEscapeHatches({
+    data: { stack, resources: { cfnResources: { cfnGraphqlApi: {} } } },
+    auth: { stack, resources: { userPool: { userPoolId: 'fixture-pool' } } },
+  });
+
+  const resources = Template.fromStack(stack).toJSON().Resources;
+  const logicalIds = importedResources
+    .sort((left, right) => left.node.path.localeCompare(right.node.path))
+    .map((resource) => stack.getLogicalId(resource));
+  assert.deepEqual(resources[logicalIds[0]].DependsOn, undefined);
+  assert.deepEqual(resources[logicalIds[1]].DependsOn, [logicalIds[0]]);
+  assert.deepEqual(resources[logicalIds[2]].DependsOn, [logicalIds[1]]);
+  assert.equal(resources[stack.getLogicalId(newTable)].DependsOn, undefined);
+});
+
 test('移行済みプロファイルのフロント設定の場合、既存認証・S3 と新 API の組み合わせだけを許可すること', async () => {
   const { createGen2FrontendConfig } = await import('../../scripts/gen2-validation-config.mjs');
   const profile = createMigratedProfile();
